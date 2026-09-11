@@ -31,7 +31,7 @@ done
 apt update
 
 # install git + herramientas base
-DEBIAN_FRONTEND=noninteractive apt install -y git lsb-release sudo tzdata curl openssh-client
+DEBIAN_FRONTEND=noninteractive apt install -y git lsb-release sudo tzdata curl
 
 # create/enter workspace
 mkdir -p build-zimbra
@@ -90,15 +90,6 @@ Configuración aplicado:
   BUILD_RELEASE=$BUILD_RELEASE
   BUILD_RELEASE_NO=$ZIMBRA_VER
 EOF
-
-# check SSH key for GitHub
-if [ ! -f ~/.ssh/id_rsa ]; then
-    echo "WARN: no existe ~/.ssh/id_rsa. Genera una clave SSH y añade la pública a GitHub antes de continuar."
-else
-    if ! ssh -o BatchMode=yes -T git@github.com 2>/dev/null; then
-        echo "WARN: conexión SSH a github.com fallida. Asegura que tu clave esté registrada en GitHub y ssh-agent activado."
-    fi
-fi
 
 # install deps and build
 zimbra-build-scripts/zimbra-build-helper.sh --install-deps

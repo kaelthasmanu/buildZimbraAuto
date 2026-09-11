@@ -1,118 +1,102 @@
-name: Build and Publish
+name: Build and Release Zimbra Ubuntu 24.04
 
 on:
   push:
     branches:
       - main
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  build-and-release:
+    name: Build Zimbra for Ubuntu 24.04
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Show runner and Docker information
+        run: |
+          echo "Runner OS   : $RUNNER_OS"
+          echo "Runner name : $RUNNER_NAME"
+          echo "Runner arch : $RUNNER_ARCH"
+          uname -a
+          docker --version
+          docker info --format 'Server Version: {{.ServerVersion}}'
 
-    - name: Read Zimbra variables from file
-      id: read_zimbra_variables
-      run: |
-        source zimbra.ver
-        echo "build_no=0001" >> "$GITHUB_OUTPUT"
-        echo "build_release=$BUILD_RELEASE" >> "$GITHUB_OUTPUT"
-        echo "build_release_no=$ZIMBRA_VER" >> "$GITHUB_OUTPUT"
-        echo "build_os=$BUILD_OS" >> "$GITHUB_OUTPUT"
+      - name: Check out source
+        uses: actions/checkout@v4
 
-    - name: Set up SSH key for GitHub (needed by zm-build)
-      run: |
-        mkdir -p ${{ github.workspace }}/ssh
-        printf '%s\n' "${{ secrets.BUILD_SSH_PRIVATE_KEY }}" > ${{ github.workspace }}/ssh/id_rsa
-        chmod 600 ${{ github.workspace }}/ssh/id_rsa
-        ssh-keyscan -H github.com >> ${{ github.workspace }}/ssh/known_hosts
+      - name: Read Zimbra version from zimbra.ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          source ./zimbra.ver
 
-    - name: Build Docker image
-      run: |
-        docker build --pull -t zbs .
+          if [[ -z "${ZIMBRA_VER:-}" ]]; then
+            echo "ZIMBRA_VER no está definido en zimbra.ver" >&2
+            exit 1
+          fi
 
-    - name: Run Docker container and get dynamic directory name
-      id: docker_and_directory
-      run: |
-        set -euo pipefail
-        mkdir -p ${{ github.workspace }}/volume
+          echo "ZIMBRA_VER=$ZIMBRA_VER" >> "$GITHUB_ENV"
+          echo "BUILD_RELEASE=${BUILD_RELEASE:-DAFFODIL}" >> "$GITHUB_ENV"
+          echo "BUILD_OS=${BUILD_OS:-UBUNTU24_64}" >> "$GITHUB_ENV"
+          echo "BUILD_NO=${BUILD_NO:-0001}" >> "$GITHUB_ENV"
+          echo "Construyendo Zimbra $ZIMBRA_VER para ${BUILD_OS:-UBUNTU24_64}"
 
-        # Ejecutar el contenedor construido pasando la versión como env vars
-        docker run --rm --name "zbs_build" \
-          -v ${{ github.workspace }}/volume:/home/git/zimbra/BUILDS \
-          -v ${{ github.workspace }}/ssh:/root/.ssh:ro \
-          -e BUILD_NO="${{ steps.read_zimbra_variables.outputs.build_no }}" \
-          -e BUILD_RELEASE="${{ steps.read_zimbra_variables.outputs.build_release }}" \
-          -e BUILD_RELEASE_NO="${{ steps.read_zimbra_variables.outputs.build_release_no }}" \
-          -e BUILD_RELEASE_CANDIDATE="GA" \
-          -e BUILD_TYPE="FOSS" \
-          zbs
+      - name: Build Ubuntu 24.04 Docker image
+        run: |
+          docker build --pull \
+            --build-arg RELEASE=ubuntu:24.04 \
+            -t zimbra-builder:ubuntu-24.04 .
 
-        # Obtener el nombre del directorio dinámico generado por el build
-        shopt -s nullglob
-        build_dirs=("${{ github.workspace }}/volume"/*/)
-
-        if [ ${#build_dirs[@]} -eq 0 ]; then
-          echo "No se generó ningún directorio dentro de volume/."
-          echo "Contenido actual del workspace:"
-          ls -la ${{ github.workspace }}
-          echo "Contenido actual de volume/:"
-          ls -la ${{ github.workspace }}/volume
-          exit 1
-        fi
-
-        DIRECTORY_NAME=$(printf '%s\n' "${build_dirs[@]}" | sort | tail -n1)
-        echo "$DIRECTORY_NAME"
-        echo "directory_name=$DIRECTORY_NAME" >> "$GITHUB_ENV"
-        echo "directory_name=$DIRECTORY_NAME" >> "$GITHUB_OUTPUT"
-
-    - name: Upload artifact
-      if: steps.docker_and_directory.outputs.directory_name != ''
-      uses: actions/upload-artifact@v4
-      with:
-        name: zimbra-package
-        path: ${{ steps.docker_and_directory.outputs.directory_name }}
-
-  release:
-    runs-on: ubuntu-latest
-    needs: build
-    if: needs.build.result == 'success'
-    steps:
-      - name: Download packages
-        id: download_packages
-        uses: actions/download-artifact@v4
-        with:
-          name: zimbra-package
-      
-      - name: Get list directory 
-        run: echo "$(ls -R)"
-
-      - name: Get directory
-        run: echo "$(pwd)"
-      
-      - name: Archive Release
-        uses: thedoctor0/zip-release@0.7.5
-        with: 
-          filename: zimbra.zip
-
-      - name: Create release
-        id: create_release
-        uses: actions/create-release@v1
+      - name: Build Zimbra and update release
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} 
-        with:
-          tag_name: ${{ github.run_number }}
-          release_name: Release ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${GITHUB_WORKSPACE}/volume" "${GITHUB_WORKSPACE}/release"
 
-      - name: Upload Release Asset
-        id: upload-release-asset 
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }} 
-          asset_path: ./zimbra.zip
-          asset_name: zimbra.zip
-          asset_content_type: application/zip
+          docker run --rm --name zimbra-build \
+            -v "${GITHUB_WORKSPACE}/volume:/home/git/zimbra/BUILDS" \
+            -e BUILD_NO="$BUILD_NO" \
+            -e BUILD_RELEASE="$BUILD_RELEASE" \
+            -e BUILD_RELEASE_NO="$ZIMBRA_VER" \
+            -e BUILD_OS="$BUILD_OS" \
+            -e BUILD_RELEASE_CANDIDATE=GA \
+            -e BUILD_TYPE=FOSS \
+            zimbra-builder:ubuntu-24.04
+
+          RELEASE_TGZ=$(find "${GITHUB_WORKSPACE}/volume" -type f -name 'zcs-*.tgz' -print -quit)
+          if [[ -z "$RELEASE_TGZ" ]]; then
+            echo "El build no generó ningún zcs-*.tgz" >&2
+            find "${GITHUB_WORKSPACE}/volume" -maxdepth 3 -print
+            exit 1
+          fi
+
+          RELEASE_NAME=$(basename "$RELEASE_TGZ")
+          cp "$RELEASE_TGZ" "${GITHUB_WORKSPACE}/release/$RELEASE_NAME"
+          cd "${GITHUB_WORKSPACE}/release"
+          md5sum "$RELEASE_NAME" > "$RELEASE_NAME.md5"
+          sha256sum "$RELEASE_NAME" > "$RELEASE_NAME.sha256"
+
+          RELEASE_TAG="zimbra-foss-build-ubuntu-24.04/$ZIMBRA_VER"
+          RELEASE_TITLE="Zimbra $ZIMBRA_VER FOSS Builds (Ubuntu 24.04)"
+          RELEASE_NOTES=$'Automated Zimbra FOSS build for Ubuntu 24.04.\n\nThe .md5 and .sha256 files contain checksums for the installer.'
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Actualizando release existente: $RELEASE_TAG"
+            gh release edit "$RELEASE_TAG" \
+              --title "$RELEASE_TITLE" \
+              --notes "$RELEASE_NOTES" \
+              --latest
+            gh release upload "$RELEASE_TAG" ./* --clobber
+          else
+            echo "Creando release: $RELEASE_TAG"
+            gh release create "$RELEASE_TAG" ./* \
+              --title "$RELEASE_TITLE" \
+              --notes "$RELEASE_NOTES" \
+              --latest
+          fi
+
+          ls -lah
