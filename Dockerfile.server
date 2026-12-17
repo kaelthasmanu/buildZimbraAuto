@@ -1,0 +1,30 @@
+ARG BUILDER_IMAGE=zimbra-builder:ubuntu-24.04
+FROM ${BUILDER_IMAGE}
+
+ARG ZIMBRA_VERSION=unknown
+LABEL org.opencontainers.image.title="Zimbra FOSS"
+LABEL org.opencontainers.image.version="${ZIMBRA_VERSION}"
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends openssl rsyslog && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY zcs-installer.tgz /tmp/zcs-installer.tgz
+COPY installer-responses /usr/local/share/zimbra/installer-responses
+
+RUN mkdir -p /tmp/zimbra-installer && \
+    tar -xzf /tmp/zcs-installer.tgz -C /tmp/zimbra-installer --strip-components=1 && \
+    echo "resolvconf resolvconf/linkify-resolvconf boolean false" | debconf-set-selections && \
+    sed -i.bak 's/checkRequired/# checkRequired/' /tmp/zimbra-installer/install.sh && \
+    cd /tmp/zimbra-installer && \
+    ./install.sh -s -x --skip-upgrade-check < /usr/local/share/zimbra/installer-responses && \
+    rm -rf /tmp/zimbra-installer /tmp/zcs-installer.tgz
+
+COPY zimbra-entrypoint.sh /usr/local/bin/zimbra-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/zimbra-entrypoint.sh
+
+EXPOSE 25 80 110 143 443 465 587 993 995 7071
+
+ENTRYPOINT ["/usr/local/bin/zimbra-entrypoint.sh"]

@@ -1,0 +1,56 @@
+services:
+  dns:
+    image: coredns/coredns:1.11.1
+    command: ["-conf", "/etc/coredns/Corefile"]
+    networks:
+      zimbra_test:
+        ipv4_address: 172.30.0.53
+    volumes:
+      - ./coredns.test.conf:/etc/coredns/Corefile:ro
+      - ./zimbra.test.zone:/etc/coredns/zimbra.test.zone:ro
+      - ./30.172.in-addr.arpa.zone:/etc/coredns/30.172.in-addr.arpa.zone:ro
+    healthcheck:
+      test: ["CMD", "/coredns", "-version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  zimbra:
+    depends_on:
+      dns:
+        condition: service_healthy
+    environment:
+      ZIMBRA_DNS_MASTER_IP: 172.30.0.53
+    dns:
+      - 172.30.0.53
+    networks:
+      zimbra_test:
+        ipv4_address: 172.30.0.10
+
+networks:
+  zimbra_test:
+    name: buildzimbraauto-test
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  zimbra-conf:
+    name: buildzimbraauto-test-conf
+  zimbra-data:
+    name: buildzimbraauto-test-data
+  zimbra-db:
+    name: buildzimbraauto-test-db
+  zimbra-ssl:
+    name: buildzimbraauto-test-ssl
+  zimbra-store:
+    name: buildzimbraauto-test-store
+  zimbra-index:
+    name: buildzimbraauto-test-index
+  zimbra-redolog:
+    name: buildzimbraauto-test-redolog
+  zimbra-backup:
+    name: buildzimbraauto-test-backup
+  zimbra-log:
+    name: buildzimbraauto-test-log
