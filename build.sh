@@ -3,6 +3,10 @@
 set -euo pipefail
 IFS=$'\n\t'
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+VERSION_FILE="$SCRIPT_DIR/zimbra.ver"
+CONFIG_FILE="$SCRIPT_DIR/config.build"
+
 if [[ $EUID -ne 0 ]]; then
    echo "This script must be run as root" 1>&2
    exit 1
@@ -27,34 +31,34 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# update system
-apt update
-
-# install git + herramientas base
-DEBIAN_FRONTEND=noninteractive apt install -y git lsb-release sudo tzdata curl
-
-# create/enter workspace
-mkdir -p build-zimbra
-cd build-zimbra
-
-# validate zimbra.ver exists
-if [ ! -f ../zimbra.ver ]; then
-    echo "ERROR: no se encontró ../zimbra.ver"
+if [[ ! -f "$VERSION_FILE" ]]; then
+    echo "ERROR: no se encontró $VERSION_FILE" >&2
     exit 1
 fi
 
-# parse variables from zimbra.ver
-ZIMBRA_VER=$(grep -E '^ZIMBRA_VER=' ../zimbra.ver | cut -d'=' -f2 | tr -d '"')
-BUILD_RELEASE=$(grep -E '^BUILD_RELEASE=' ../zimbra.ver | cut -d'=' -f2 | tr -d '"' || true)
-BUILD_NO=$(grep -E '^BUILD_NO=' ../zimbra.ver | cut -d'=' -f2 | tr -d '"' || true)
+if [[ ! -f "$CONFIG_FILE" ]]; then
+    echo "ERROR: no se encontró $CONFIG_FILE" >&2
+    exit 1
+fi
 
-if [ -z "$ZIMBRA_VER" ]; then
-    echo "ERROR: ZIMBRA_VER no está definido en ../zimbra.ver"
+source "$VERSION_FILE"
+if [[ -z "${ZIMBRA_VER:-}" ]]; then
+    echo "ERROR: ZIMBRA_VER no está definido en $VERSION_FILE" >&2
     exit 1
 fi
 
 BUILD_RELEASE=${BUILD_RELEASE:-DAFFODIL}
 BUILD_NO=${BUILD_NO:-0001}
+
+# update system
+apt-get update
+
+# install git + herramientas base
+DEBIAN_FRONTEND=noninteractive apt-get install -y git lsb-release sudo tzdata curl
+
+# create/enter workspace next to this script
+mkdir -p "$SCRIPT_DIR/build-zimbra"
+cd "$SCRIPT_DIR/build-zimbra"
 
 # clone repository
 if [ ! -d zimbra-build-scripts ]; then
@@ -68,12 +72,7 @@ else
 fi
 
 # prepare config.build
-if [ ! -f ../config.build ]; then
-    echo "ERROR: no se encontró ../config.build"
-    exit 1
-fi
-
-cp ../config.build zimbra-build-scripts/config.build
+cp "$CONFIG_FILE" zimbra-build-scripts/config.build
 
 # update vars in config.build
 sed -i -E "s/^(BUILD_NO[[:space:]]*=).*/\1 $BUILD_NO/" zimbra-build-scripts/config.build
