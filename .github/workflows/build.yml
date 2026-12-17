@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   build-and-release:
@@ -50,6 +51,33 @@ jobs:
             --build-arg RELEASE=ubuntu:24.04 \
             -t zimbra-builder:ubuntu-24.04 .
 
+      - name: Prepare SSH authentication for Zimbra source repositories
+        shell: bash
+        env:
+          ZIMBRA_BUILD_SSH_KEY: ${{ secrets.ZIMBRA_BUILD_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ZIMBRA_BUILD_SSH_KEY" ]]; then
+            echo "Configure the ZIMBRA_BUILD_SSH_KEY repository secret before building." >&2
+            exit 1
+          fi
+
+          mkdir -m 700 -p "${RUNNER_TEMP}/zimbra-ssh"
+          printf '%s\n' "$ZIMBRA_BUILD_SSH_KEY" > "${RUNNER_TEMP}/zimbra-ssh/id_rsa"
+          chmod 600 "${RUNNER_TEMP}/zimbra-ssh/id_rsa"
+          curl --fail --silent --show-error https://api.github.com/meta |
+            jq -r '.ssh_keys[] | "github.com " + .' > "${RUNNER_TEMP}/zimbra-ssh/known_hosts"
+          chmod 600 "${RUNNER_TEMP}/zimbra-ssh/known_hosts"
+          cat > "${RUNNER_TEMP}/zimbra-ssh/config" <<'EOF'
+          Host github.com
+            User git
+            IdentityFile /root/.ssh/id_rsa
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile /root/.ssh/known_hosts
+          EOF
+          chmod 600 "${RUNNER_TEMP}/zimbra-ssh/config"
+
       - name: Build Zimbra and update release
         shell: bash
         env:
@@ -60,6 +88,7 @@ jobs:
 
           docker run --rm --name zimbra-build \
             -v "${GITHUB_WORKSPACE}/volume:/home/git/zimbra/BUILDS" \
+            -v "${RUNNER_TEMP}/zimbra-ssh:/root/.ssh:ro" \
             -e BUILD_NO="$BUILD_NO" \
             -e BUILD_RELEASE="$BUILD_RELEASE" \
             -e BUILD_RELEASE_NO="$ZIMBRA_VER" \
@@ -84,6 +113,25 @@ jobs:
           cd "${GITHUB_WORKSPACE}/release"
           md5sum "$RELEASE_NAME" > "$RELEASE_NAME.md5"
           sha256sum "$RELEASE_NAME" > "$RELEASE_NAME.sha256"
+
+          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/zimbra"
+          IMAGE_CONTEXT="$(mktemp -d "${RUNNER_TEMP}/zimbra-image.XXXXXX")"
+          cp "${GITHUB_WORKSPACE}/Dockerfile.server" "$IMAGE_CONTEXT/Dockerfile"
+          cp "${GITHUB_WORKSPACE}/installer-responses" "$IMAGE_CONTEXT/"
+          cp "${GITHUB_WORKSPACE}/zimbra-entrypoint.sh" "$IMAGE_CONTEXT/"
+          cp "$RELEASE_TGZ" "$IMAGE_CONTEXT/zcs-installer.tgz"
+
+          echo "$GH_TOKEN" | docker login ghcr.io \
+            --username "$GITHUB_ACTOR" \
+            --password-stdin
+          docker build \
+            --build-arg BUILDER_IMAGE=zimbra-builder:ubuntu-24.04 \
+            --build-arg ZIMBRA_VERSION="$ZIMBRA_VER" \
+            --tag "$IMAGE_NAME:$ZIMBRA_VER" \
+            --tag "$IMAGE_NAME:latest" \
+            "$IMAGE_CONTEXT"
+          docker push "$IMAGE_NAME:$ZIMBRA_VER"
+          docker push "$IMAGE_NAME:latest"
 
           RELEASE_TAG="zimbra-foss-build-ubuntu-24.04/$ZIMBRA_VER"
           RELEASE_TITLE="Zimbra $ZIMBRA_VER FOSS Builds (Ubuntu 24.04)"
