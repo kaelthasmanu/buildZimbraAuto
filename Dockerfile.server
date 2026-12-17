@@ -4,6 +4,7 @@ FROM ${BUILDER_IMAGE}
 ARG ZIMBRA_VERSION=unknown
 LABEL org.opencontainers.image.title="Zimbra FOSS"
 LABEL org.opencontainers.image.version="${ZIMBRA_VERSION}"
+LABEL org.opencontainers.image.source="https://github.com/kaelthasmanu/buildZimbraAuto"
 
 ENV DEBIAN_FRONTEND=noninteractive
 
