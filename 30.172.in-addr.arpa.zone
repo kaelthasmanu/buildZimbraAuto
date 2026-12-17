@@ -1,0 +1,12 @@
+$ORIGIN 30.172.in-addr.arpa.
+$TTL 60
+@ IN SOA ns.zimbra.test. admin.zimbra.test. (
+    2026121701
+    60
+    30
+    604800
+    60
+)
+@  IN NS ns.zimbra.test.
+10 IN PTR mail.zimbra.test.
+53 IN PTR ns.zimbra.test.
