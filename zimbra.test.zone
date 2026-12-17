@@ -1,0 +1,13 @@
+$ORIGIN zimbra.test.
+$TTL 60
+@ IN SOA ns.zimbra.test. admin.zimbra.test. (
+    2026121701
+    60
+    30
+    604800
+    60
+)
+@    IN NS ns.zimbra.test.
+@    IN MX 10 mail.zimbra.test.
+ns   IN A 172.30.0.53
+mail IN A 172.30.0.10
