@@ -1,6 +1,7 @@
 name: Build and Release Zimbra Ubuntu 24.04
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -67,12 +68,16 @@ jobs:
             -e BUILD_TYPE=FOSS \
             zimbra-builder:ubuntu-24.04
 
-          RELEASE_TGZ=$(find "${GITHUB_WORKSPACE}/volume" -type f -name 'zcs-*.tgz' -print -quit)
-          if [[ -z "$RELEASE_TGZ" ]]; then
-            echo "El build no generó ningún zcs-*.tgz" >&2
+          mapfile -t RELEASE_TGZS < <(
+            find "${GITHUB_WORKSPACE}/volume" -type f -name 'zcs-*.tgz' -print | sort
+          )
+          if [[ "${#RELEASE_TGZS[@]}" -ne 1 ]]; then
+            echo "Se esperaba exactamente un zcs-*.tgz; encontrados: ${#RELEASE_TGZS[@]}" >&2
             find "${GITHUB_WORKSPACE}/volume" -maxdepth 3 -print
+            printf '%s\n' "${RELEASE_TGZS[@]}" >&2
             exit 1
           fi
+          RELEASE_TGZ="${RELEASE_TGZS[0]}"
 
           RELEASE_NAME=$(basename "$RELEASE_TGZ")
           cp "$RELEASE_TGZ" "${GITHUB_WORKSPACE}/release/$RELEASE_NAME"
