@@ -11,3 +11,4 @@ $TTL 60
 @    IN MX 10 mail.zimbra.test.
 ns   IN A 172.30.0.53
 mail IN A 172.30.0.10
+ldap IN A 172.30.0.20
