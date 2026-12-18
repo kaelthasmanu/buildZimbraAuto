@@ -112,3 +112,7 @@ sudo ./build.sh
 ```
 
 La opción `--skip-build` prepara el builder y sus dependencias sin iniciar la compilación. El script debe ejecutarse en Ubuntu y guarda sus archivos de trabajo junto al propio `build.sh`.
+
+## License & Legal
+- Community builds, not official Zimbra/Synacor binaries
+- No warranty of MERCHANTABILITY or FITNESS

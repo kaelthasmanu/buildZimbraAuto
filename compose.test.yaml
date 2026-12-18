@@ -26,8 +26,6 @@ services:
     networks:
       zimbra_test:
         ipv4_address: 172.30.0.20
-    volumes:
-      - ./ldap.test.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/01-test-users.ldif:ro
     healthcheck:
       test:
         [
@@ -39,12 +37,32 @@ services:
       retries: 10
       start_period: 20s
 
+  ldap-bootstrap:
+    image: osixia/openldap:1.5.0
+    depends_on:
+      ldap:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        ldapadd -c -x -H ldap://ldap:389
+        -D cn=admin,dc=zimbra,dc=test -w admin
+        -f /bootstrap/01-test-users.ldif &&
+        ldapsearch -x -H ldap://ldap:389
+        -D cn=admin,dc=zimbra,dc=test -w admin
+        -b uid=alice,ou=people,dc=zimbra,dc=test -s base
+        '(objectClass=inetOrgPerson)' dn
+    volumes:
+      - ./ldap-bootstrap:/bootstrap:ro
+    networks:
+      - zimbra_test
+
   zimbra:
     depends_on:
       dns:
         condition: service_healthy
-      ldap:
-        condition: service_healthy
+      ldap-bootstrap:
+        condition: service_completed_successfully
     environment:
       ZIMBRA_DNS_MASTER_IP: 172.30.0.53
     dns:
