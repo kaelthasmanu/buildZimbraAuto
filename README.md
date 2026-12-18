@@ -114,5 +114,19 @@ sudo ./build.sh
 La opción `--skip-build` prepara el builder y sus dependencias sin iniciar la compilación. El script debe ejecutarse en Ubuntu y guarda sus archivos de trabajo junto al propio `build.sh`.
 
 ## License & Legal
-- Community builds, not official Zimbra/Synacor binaries
-- No warranty of MERCHANTABILITY or FITNESS
+
+The original source code and configuration in this repository are licensed
+under the [MIT License](LICENSE).
+
+This project builds and packages Zimbra FOSS and other third-party software.
+Those components are not relicensed under MIT; their respective licenses,
+copyright notices, and distribution requirements apply.
+
+- Community build; not an official Zimbra or Synacor binary
+- No warranty of MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, or
+  NON-INFRINGEMENT
+- Zimbra and Zimbra Collaboration Suite are trademarks of their respective
+  owners
+
+This project is independently maintained and is not affiliated with or
+endorsed by Zimbra or Synacor.
