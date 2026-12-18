@@ -37,7 +37,13 @@ if [[ ! "$ADMIN_PASSWORD" =~ ^[A-Za-z0-9._-]{12,64}$ ]]; then
     exit 1
 fi
 
-service rsyslog start
+if [[ -x /etc/init.d/rsyslog ]]; then
+    /etc/init.d/rsyslog start
+elif command -v rsyslogd >/dev/null 2>&1; then
+    rsyslogd
+else
+    echo "WARNING: rsyslog is unavailable; continuing without system logger" >&2
+fi
 
 if [[ ! -f /opt/zimbra/conf/.docker-initialized ]]; then
     HOST_IP="$(hostname -I | awk '{print $1}')"
