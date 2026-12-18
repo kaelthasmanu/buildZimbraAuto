@@ -51,6 +51,8 @@ El entorno de prueba separado usa [compose.test.yaml](/Users/manuel/Desktop/Proj
 mail.zimbra.test A 172.30.0.10
 zimbra.test MX 10 mail.zimbra.test
 172.30.0.10 PTR mail.zimbra.test
+ldap.zimbra.test A 172.30.0.20
+172.30.0.20 PTR ldap.zimbra.test
 ```
 
 No publica el puerto DNS en macOS ni modifica su configuración DNS. Solo el contenedor Zimbra consulta el DNS auxiliar `172.30.0.53`. Sus volúmenes y red tienen nombres exclusivos de prueba.
@@ -81,7 +83,17 @@ Después de levantar el entorno, verifica desde el contenedor DNS y desde Zimbra
 bash ./compose-test.sh exec dns /coredns -version
 bash ./compose-test.sh exec zimbra getent hosts mail.zimbra.test
 bash ./compose-test.sh exec zimbra getent hosts zimbra.test
+bash ./compose-test.sh exec zimbra getent hosts ldap.zimbra.test
+bash ./compose-test.sh exec ldap ldapsearch -x -H ldap://localhost:389 \
+  -D cn=admin,dc=zimbra,dc=test -w admin \
+  -b ou=people,dc=zimbra,dc=test '(objectClass=inetOrgPerson)' uid mail
 ```
+
+El servicio LDAP de prueba está disponible para Zimbra como `ldap://ldap.zimbra.test:389`.
+Usa `cn=admin,dc=zimbra,dc=test` con contraseña `admin` para búsquedas administrativas.
+El LDIF crea las cuentas `alice`, `bob` y `carol` bajo
+`ou=people,dc=zimbra,dc=test`; sus contraseñas de prueba coinciden con sus nombres de
+usuario. Estas credenciales son únicamente para el entorno local y no deben reutilizarse.
 
 El certificado HTTPS generado por Zimbra será normalmente autofirmado en esta prueba; el navegador puede mostrar una advertencia aunque el servicio HTTPS esté operativo. Para detener únicamente este entorno:
 
