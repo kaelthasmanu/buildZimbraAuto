@@ -15,9 +15,35 @@ services:
       timeout: 5s
       retries: 5
 
+  ldap:
+    image: osixia/openldap:1.5.0
+    hostname: ldap.zimbra.test
+    environment:
+      LDAP_ORGANISATION: Zimbra Test
+      LDAP_DOMAIN: zimbra.test
+      LDAP_ADMIN_PASSWORD: admin
+      LDAP_TLS: "false"
+    networks:
+      zimbra_test:
+        ipv4_address: 172.30.0.20
+    volumes:
+      - ./ldap.test.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/01-test-users.ldif:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "ldapsearch -x -H ldap://localhost:389 -D cn=admin,dc=zimbra,dc=test -w admin -b dc=zimbra,dc=test -s base '(objectClass=*)' >/dev/null 2>&1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   zimbra:
     depends_on:
       dns:
+        condition: service_healthy
+      ldap:
         condition: service_healthy
     environment:
       ZIMBRA_DNS_MASTER_IP: 172.30.0.53
