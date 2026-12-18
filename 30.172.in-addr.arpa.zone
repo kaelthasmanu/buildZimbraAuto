@@ -9,4 +9,5 @@ $TTL 60
 )
 @  IN NS ns.zimbra.test.
 10 IN PTR mail.zimbra.test.
+20 IN PTR ldap.zimbra.test.
 53 IN PTR ns.zimbra.test.
